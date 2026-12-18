@@ -1,0 +1,254 @@
+
+-- LUCKY BLOCK TOWER | MOBILE GUI
+-- Client-side utilities for Delta
+-- No speed or jump features
+
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+local HttpService = game:GetService("HttpService")
+local TeleportService = game:GetService("TeleportService")
+
+local player = Players.LocalPlayer
+local backpack = player:WaitForChild("Backpack")
+
+local old = CoreGui:FindFirstChild("LBT_Mobile")
+if old then old:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "LBT_Mobile"
+gui.ResetOnSpawn = false
+
+pcall(function()
+    gui.Parent = gethui()
+end)
+if not gui.Parent then
+    gui.Parent = CoreGui
+end
+
+local main = Instance.new("Frame")
+main.Size = UDim2.fromOffset(300, 370)
+main.Position = UDim2.new(0.5, -150, 0.5, -185)
+main.BackgroundColor3 = Color3.fromRGB(235,235,235)
+main.Parent = gui
+
+Instance.new("UICorner", main).CornerRadius = UDim.new(0,12)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1,0,0,42)
+title.BackgroundColor3 = Color3.fromRGB(45,45,45)
+title.Text = "LUCKY BLOCK TOWER"
+title.TextColor3 = Color3.new(1,1,1)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 15
+title.Parent = main
+
+Instance.new("UICorner", title).CornerRadius = UDim.new(0,12)
+
+local content = Instance.new("ScrollingFrame")
+content.Position = UDim2.fromOffset(10,52)
+content.Size = UDim2.new(1,-20,1,-62)
+content.BackgroundTransparency = 1
+content.BorderSizePixel = 0
+content.ScrollBarThickness = 3
+content.CanvasSize = UDim2.new()
+content.AutomaticCanvasSize = Enum.AutomaticSize.Y
+content.Parent = main
+
+local layout = Instance.new("UIListLayout")
+layout.Padding = UDim.new(0,7)
+layout.Parent = content
+
+local function button(name, callback)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1,-5,0,36)
+    b.BackgroundColor3 = Color3.fromRGB(255,255,255)
+    b.TextColor3 = Color3.fromRGB(35,35,35)
+    b.Text = name
+    b.Font = Enum.Font.GothamSemibold
+    b.TextSize = 13
+    b.Parent = content
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0,8)
+    b.MouseButton1Click:Connect(callback)
+    return b
+end
+
+local function label(name)
+    local l = Instance.new("TextLabel")
+    l.Size = UDim2.new(1,-5,0,25)
+    l.BackgroundTransparency = 1
+    l.Text = name
+    l.TextColor3 = Color3.fromRGB(55,55,55)
+    l.Font = Enum.Font.GothamBold
+    l.TextSize = 13
+    l.Parent = content
+end
+
+-- Drag support
+local UIS = game:GetService("UserInputService")
+local dragging, dragStart, startPos
+
+title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPos = main.Position
+    end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if dragging and (
+        input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseMovement
+    ) then
+        local delta = input.Position - dragStart
+        main.Position = UDim2.new(
+            startPos.X.Scale, startPos.X.Offset + delta.X,
+            startPos.Y.Scale, startPos.Y.Offset + delta.Y
+        )
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = false
+    end
+end)
+
+local highlights = {}
+local function clearHighlights()
+    for _, h in ipairs(highlights) do
+        pcall(function() h:Destroy() end)
+    end
+    table.clear(highlights)
+end
+
+local function findBlocks()
+    clearHighlights()
+    local found = 0
+
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        local name = string.lower(obj.Name)
+        if obj:IsA("BasePart") and
+        (string.find(name,"lucky") or string.find(name,"block")) then
+            local h = Instance.new("Highlight")
+            h.Adornee = obj
+            h.FillColor = Color3.fromRGB(255,210,70)
+            h.OutlineColor = Color3.fromRGB(255,255,255)
+            h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            h.Parent = gui
+            table.insert(highlights,h)
+            found += 1
+        end
+    end
+
+    return found
+end
+
+label("LUCKY BLOCK TOOLS")
+
+button("Scan / Highlight Lucky Blocks", function()
+    local count = findBlocks()
+    print("Matching block parts:", count)
+end)
+
+button("Clear Block Highlights", clearHighlights)
+
+label("INVENTORY & LOADOUT")
+
+local function getTools()
+    local tools = {}
+    for _, container in ipairs({backpack, player.Character}) do
+        if container then
+            for _, item in ipairs(container:GetChildren()) do
+                if item:IsA("Tool") then
+                    table.insert(tools,item)
+                end
+            end
+        end
+    end
+    return tools
+end
+
+button("Show Inventory", function()
+    for _, tool in ipairs(getTools()) do
+        print("Inventory:",tool.Name)
+    end
+end)
+
+button("Equip All Available Tools", function()
+    local character = player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return end
+    for _, tool in ipairs(getTools()) do
+        pcall(function() humanoid:EquipTool(tool) end)
+    end
+end)
+
+button("Save Loadout", function()
+    if not writefile then
+        warn("This executor does not support file saving.")
+        return
+    end
+    local names = {}
+    for _, tool in ipairs(getTools()) do
+        table.insert(names,tool.Name)
+    end
+    writefile("LBT_Loadout.json",HttpService:JSONEncode(names))
+    print("Loadout saved.")
+end)
+
+button("Load Saved Loadout", function()
+    if not readfile or not isfile or not isfile("LBT_Loadout.json") then
+        warn("No saved loadout found.")
+        return
+    end
+    local ok, names = pcall(function()
+        return HttpService:JSONDecode(readfile("LBT_Loadout.json"))
+    end)
+    if not ok then return end
+
+    local character = player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return end
+
+    for _, name in ipairs(names) do
+        local tool = backpack:FindFirstChild(name)
+        if tool then
+            pcall(function() humanoid:EquipTool(tool) end)
+        end
+    end
+end)
+
+label("PLAYER UTILITIES")
+
+local savedPosition
+
+button("Save Current Position", function()
+    local root = player.Character and
+        player.Character:FindFirstChild("HumanoidRootPart")
+    if root then
+        savedPosition = root.CFrame
+        print("Position saved.")
+    end
+end)
+
+button("Return to Saved Position", function()
+    local root = player.Character and
+        player.Character:FindFirstChild("HumanoidRootPart")
+    if root and savedPosition then
+        root.CFrame = savedPosition
+    end
+end)
+
+button("Rejoin Server", function()
+    TeleportService:Teleport(game.PlaceId,player)
+end)
+
+button("Close GUI", function()
+    clearHighlights()
+    gui:Destroy()
+end)
+
+print("Lucky Block Tower mobile GUI loaded.")
